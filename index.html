@@ -468,7 +468,7 @@ const hazardTex=tex(510,170,(g,w,h)=>{g.fillStyle='#ffd23f';g.fillRect(0,0,w,h);
 const heroTex=tex(1024,288,(g,w,h)=>{g.fillStyle='#ff3f8e';g.fillRect(0,0,w,h);g.fillStyle='#ff6fae';for(let x=0;x<w;x+=64)g.fillRect(x,0,8,h);
   for(const cx of[0,w]){g.save();g.translate(cx,h*.45);g.fillStyle='#ffd23f';g.beginPath();for(let i=0;i<10;i++){const r=i%2?38:84,a=-Math.PI/2+i*Math.PI/5;g.lineTo(Math.cos(a)*r,Math.sin(a)*r);}g.closePath();g.fill();
     g.fillStyle='#7b3fe4';g.font=`700 64px ${FONT}`;g.textAlign='center';g.textBaseline='middle';g.fillText('N',0,6);g.restore();}});
-const NORAH_LOOK={eyes:'lashes',nose:'orig',mouth:'grin',front:'orig',hairline:true,cape:'scallop',mask:true};
+const NORAH_LOOK={eyes:'lashes',nose:'orig',mouth:'grin',front:'orig',hairline:true,cape:'scallop',mask:true,braidFront:true};
 if(typeof LOOK_OVERRIDE==='object')Object.assign(NORAH_LOOK,LOOK_OVERRIDE);
 // Norah's own eyes, drawn on a canvas so she stands out from the other travelers
 function eyeTex(style){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
@@ -533,7 +533,7 @@ function addEyes(head,style){if(style==='orig')return;
   head.traverse(o=>{if(o.isMesh&&(o.userData.mn==='eyes'||o.userData.mn==='fix_white'||o.userData.mn==='fix_dark'))o.visible=false;});
   const t=eyeTex(style),geo=new THREE.PlaneGeometry(1,1);
   for(const sx of[-1,1]){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.05}));m.scale.set(.2*(sx>0?1:-1),.22,1);m.position.set(sx*.152,.325,.392);m.rotation.y=sx*.3;m.userData.noOutline=true;head.add(m);}}
-function buildNorah(){const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
+function buildNorah(){const BF=window.NORAH_FRONT2D!==undefined?window.NORAH_FRONT2D:NORAH_LOOK.braidFront;const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
   const T=c=>mat(c,'t');
   const hp=T(0xff3f8e),hv=T(0x7b3fe4),hairM=T(0x1b1311),bead=T(0xf6f6f6),pk2=T(0xe8558a);
   const MN=d.materials.map(m=>m.name),isFace=n=>n==='eyes'||n.indexOf('fix_')===0;
@@ -554,7 +554,7 @@ function buildNorah(){const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
     for(const pr of P.prims){const geo=new THREE.BufferGeometry(),nm0=MN[pr.mat];let idx=pr.idx;
       if(nm0==='skin'&&k==='head'&&NORAH_LOOK.nose!=='orig'){const q=pr.pos,o=[];for(let t=0;t<idx.length;t+=3){let nose=true;for(let j=0;j<3;j++){const v=idx[t+j]*3;if(!(Math.abs(q[v])<.03&&q[v+1]>.24&&q[v+1]<.29&&q[v+2]>.335))nose=false;}if(!nose)o.push(idx[t],idx[t+1],idx[t+2]);}idx=o;}
       if(nm0==='hair'){const q=pr.pos,o=[];for(let t=0;t<idx.length;t+=3){const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3,cy=(q[a+1]+q[b+1]+q[c+1])/3,cz=(q[a+2]+q[b+2]+q[c+2])/3;
-        if((cy<.42&&!(cz<-.02&&cy>.14))||(NORAH_LOOK.front!=='bangs'&&cz>.16&&cy<.6))continue;o.push(idx[t],idx[t+1],idx[t+2]);}idx=o;}
+        if((cy<.42&&!(cz<-.02&&cy>.14))||(NORAH_LOOK.front!=='bangs'&&cz>.16&&cy<.6)||(BF&&cz>.02&&cy>.3))continue;o.push(idx[t],idx[t+1],idx[t+2]);}idx=o;}
       geo.setAttribute('position',new THREE.Float32BufferAttribute(pr.pos,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(pr.nr,3));geo.setIndex(idx);
       if(STYLE[nm0]&&STYLE[nm0].map||(nm0==='skin'&&k.indexOf('leg')===0)){const q=pr.pos,uv=[];for(let v=0;v<q.length;v+=3)uv.push((q[v]+P.pv[0]+q[v+2]*.6)*3.2,(q[v+1]+P.pv[1])*3.2);geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));}
       geo.computeBoundingBox();const ctr=geo.boundingBox.getCenter(new THREE.Vector3());geo.translate(-ctr.x,-ctr.y,-ctr.z);const m=new THREE.Mesh(geo,nm0==='skin'&&k.indexOf('leg')===0?pinkPants:mats[pr.mat]);m.position.copy(ctr);g.add(m);const nm=MN[pr.mat];
@@ -574,6 +574,10 @@ function buildNorah(){const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
     bg.position.set(ox*.46,.36-(front?.04:0),.04+oz*.36);bg.rotation.z=ox*.14;bg.rotation.x=-oz*.05;head.add(bg);
     for(let i=0;i<n;i++)add(USs,hairM,(i%2?.01:-.01),-i*.056,0,.036,.04,.036,bg);
     for(let j=0;j<(front?3:2);j++)add(USs,j%2?beadC:beadW,0,-n*.056-j*.075,0,.042,.04,.042,bg);bg.traverse(o=>o.userData.noOutline=true);braids.push(bg);}
+  if(BF){const beadG=T(0xa9b1bd);
+    for(const a of[-50,-38,38,50]){const r=a*Math.PI/180,ox=Math.sin(r),oz=Math.cos(r),bg=new THREE.Group();bg.position.set(ox*.47,.4,.02+oz*.36);bg.rotation.z=ox*.1;bg.rotation.x=-.12;head.add(bg);
+      const n=Math.abs(a)<45?3:4;for(let i=0;i<n;i++)add(USs,hairM,(i%2?.008:-.008),-i*.05,0,.034,.036,.034,bg);
+      for(let j=0;j<4;j++)add(USs,j%2?beadG:beadW,0,-n*.05-j*.066,0,.038,.036,.038,bg);bg.traverse(o=>o.userData.noOutline=true);braids.push(bg);}}
   // little keychain berry on the backpack
   const kb=makeBerry();kb.scale.setScalar(.2);kb.position.set(.2,.66,-.44);body.add(kb);
   // ride/power-up props on the feet
@@ -591,9 +595,18 @@ function buildNorah(){const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
    const st=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.025,bevelEnabled:true,bevelSize:.008,bevelThickness:.008,bevelSegments:1}),mat(0xffd23f,'t'));st.position.set(0,.84,.26);hero.add(st);const st2=st.clone();st2.position.set(0,.84,-.2);st2.rotation.y=Math.PI;hero.add(st2);}
   // defined hairline: hair comes down at the temples and in front of the ears (sits just under the mask)
   if(NORAH_LOOK.hairline){const Y0=.28,YC=.4,SY=.47,TL=Math.acos((Y0-YC)/SY),A=1.62,W=1024,H=384,ty=y=>Math.acos(Math.max(-1,Math.min(1,(y-YC)/SY)))/TL*H,hy=a=>{const b=Math.abs(a);
+      if(BF&&b<1.0)return .33+.25*Math.cos(b*Math.PI/2);// smooth round arch, so her face reads as a circle
       if(b<.45)return .575-.045*(b/.45)**2;if(b<.7)return .53+(b-.45)/.25*.035;if(b<1.0)return .565-(b-.7)/.3*.235;if(b<1.38)return .33-(b-1.0)/.38*.04;if(b<1.48)return .29+(b-1.38)/.1*.2;return .49+(b-1.48)*.4;};
     const t=faceTex(W,H,g=>{g.fillStyle='#1b1311';g.beginPath();g.moveTo(0,0);for(let i=0;i<=200;i++){const u=i/200,a=(u-.5)*2*A;g.lineTo(u*W,ty(hy(a)));}g.lineTo(W,0);g.closePath();g.fill();
-      g.strokeStyle='rgba(70,48,40,.85)';g.lineWidth=2.5;for(let i=4;i<197;i+=5){const u=i/200,a=(u-.5)*2*A,y=ty(hy(a))-3,dx=-(u-.5)*60;g.beginPath();g.moveTo(u*W,y);g.quadraticCurveTo(u*W+dx*.3,y-60,u*W+dx*.6,0);g.stroke();}
+      if(BF){// box braids from a center part, like the drawing
+        const top=ty(hy(0));g.save();g.beginPath();g.moveTo(0,0);for(let i=0;i<=200;i++){const u=i/200,a=(u-.5)*2*A;g.lineTo(u*W,ty(hy(a))+2);}g.lineTo(W,0);g.closePath();g.clip();
+        for(const sd of[-1,1])for(let k=9;k>=0;k--){const f=k/9,ue=.5+sd*(.045+f*.45),ae=(ue-.5)*2*A,ye=ty(hy(ae))+4,ys=top*(.97-f*.62),xs=W/2+sd*9,cx=W/2+sd*(30+f*200),cy=ys*.5+ye*.45;
+          const P=t=>{const m=1-t;return[m*m*xs+2*m*t*cx+t*t*ue*W,m*m*ys+2*m*t*cy+t*t*ye];};
+          g.lineCap='round';g.strokeStyle='#0d0807';g.lineWidth=30;g.beginPath();for(let t=0;t<=1;t+=.04){const [x,y]=P(t);t?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
+          g.strokeStyle='#2e211c';g.lineWidth=22;g.stroke();
+          g.strokeStyle='rgba(105,80,68,.95)';g.lineWidth=3;for(let t=.03;t<1;t+=.04){const [x,y]=P(t),[x2,y2]=P(t+.01),dx=x2-x,dy=y2-y,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,o=(Math.round(t/.045)%2?1:-1);g.beginPath();g.moveTo(x-nx*9,y-ny*9);g.lineTo(x+nx*9+dx/l*6*o,y+ny*9+dy/l*6*o);g.stroke();}}
+        g.strokeStyle='#6e4129';g.lineWidth=9;g.beginPath();g.moveTo(W/2,top*.25);g.lineTo(W/2,top+4);g.stroke();g.restore();}
+      else{g.strokeStyle='rgba(70,48,40,.85)';g.lineWidth=2.5;for(let i=4;i<197;i+=5){const u=i/200,a=(u-.5)*2*A,y=ty(hy(a))-3,dx=-(u-.5)*60;g.beginPath();g.moveTo(u*W,y);g.quadraticCurveTo(u*W+dx*.3,y-60,u*W+dx*.6,0);g.stroke();}}
       g.fillStyle='#1b1311';for(let i=0;i<=200;i+=2){const u=i/200,a=(u-.5)*2*A,y=ty(hy(a));g.beginPath();g.ellipse(u*W,y-2,3.2,4.5,0,0,7);g.fill();}});
     const hl=new THREE.Mesh(new THREE.SphereGeometry(1,64,32,Math.PI/2-A,2*A,0,TL),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.3,side:THREE.DoubleSide}));
     hl.scale.set(.462,SY,.41);hl.position.set(0,YC,0);hl.userData.noOutline=true;hl.renderOrder=1;head.add(hl);}
