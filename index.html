@@ -468,7 +468,7 @@ const hazardTex=tex(510,170,(g,w,h)=>{g.fillStyle='#ffd23f';g.fillRect(0,0,w,h);
 const heroTex=tex(1024,288,(g,w,h)=>{g.fillStyle='#ff3f8e';g.fillRect(0,0,w,h);g.fillStyle='#ff6fae';for(let x=0;x<w;x+=64)g.fillRect(x,0,8,h);
   for(const cx of[0,w]){g.save();g.translate(cx,h*.45);g.fillStyle='#ffd23f';g.beginPath();for(let i=0;i<10;i++){const r=i%2?38:84,a=-Math.PI/2+i*Math.PI/5;g.lineTo(Math.cos(a)*r,Math.sin(a)*r);}g.closePath();g.fill();
     g.fillStyle='#7b3fe4';g.font=`700 64px ${FONT}`;g.textAlign='center';g.textBaseline='middle';g.fillText('N',0,6);g.restore();}});
-const NORAH_LOOK={eyes:'lashes',nose:'orig',mouth:'grin',front:'orig',hairline:true,cape:'scallop',mask:true,braidFront:true};
+const NORAH_LOOK={eyes:'lashes',nose:'orig',mouth:'grin',front:'orig',hairline:true,cape:'scallop',mask:true,braidFront:true,brows:'soft'};
 if(typeof LOOK_OVERRIDE==='object')Object.assign(NORAH_LOOK,LOOK_OVERRIDE);
 // Norah's own eyes, drawn on a canvas so she stands out from the other travelers
 function eyeTex(style){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
@@ -533,6 +533,14 @@ function addEyes(head,style){if(style==='orig')return;
   head.traverse(o=>{if(o.isMesh&&(o.userData.mn==='eyes'||o.userData.mn==='fix_white'||o.userData.mn==='fix_dark'))o.visible=false;});
   const t=eyeTex(style),geo=new THREE.PlaneGeometry(1,1);
   for(const sx of[-1,1]){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.05}));m.scale.set(.2*(sx>0?1:-1),.22,1);m.position.set(sx*.152,.325,.392);m.rotation.y=sx*.3;m.userData.noOutline=true;head.add(m);}}
+// eyebrows over the eyes: 'thin' arch, 'bold' arch like the drawing, or 'soft' rounded
+function addBrows(head,style){if(!style||style==='none')return;
+  const t=faceTex(160,64,g=>{g.fillStyle='#1b1311';g.strokeStyle='#1b1311';g.lineCap='round';g.lineJoin='round';
+    if(style==='thin'){g.lineWidth=9;g.beginPath();g.moveTo(14,44);g.quadraticCurveTo(70,6,148,34);g.stroke();}
+    else if(style==='bold'){g.beginPath();g.moveTo(10,50);g.quadraticCurveTo(64,0,152,30);g.quadraticCurveTo(150,40,140,40);g.quadraticCurveTo(70,22,26,56);g.quadraticCurveTo(12,60,10,50);g.closePath();g.fill();}
+    else{g.lineWidth=16;g.beginPath();g.moveTo(26,42);g.quadraticCurveTo(80,18,134,38);g.stroke();}});
+  for(const sx of[-1,1]){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.1}));
+    m.scale.set(.17*(sx>0?1:-1),.068,1);m.position.set(sx*.155,.47,.378);m.rotation.set(-.2,sx*.32,0);m.userData.noOutline=true;m.userData.brow=1;head.add(m);}}
 function buildNorah(){const BF=window.NORAH_FRONT2D!==undefined?window.NORAH_FRONT2D:NORAH_LOOK.braidFront;const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
   const T=c=>mat(c,'t');
   const hp=T(0xff3f8e),hv=T(0x7b3fe4),hairM=T(0x1b1311),bead=T(0xf6f6f6),pk2=T(0xe8558a);
@@ -566,7 +574,7 @@ function buildNorah(){const BF=window.NORAH_FRONT2D!==undefined?window.NORAH_FRO
   body.add(G.body);
   for(const k of['legL','legR','armL','armR','head'])body.add(G[k]);
   legs.push(G.legL,G.legR);arms.push(G.armL,G.armR);const head=G.head;
-  addEyes(head,NORAH_LOOK.eyes);addFace(head,NORAH_LOOK,hairM,T);
+  addEyes(head,NORAH_LOOK.eyes);addFace(head,NORAH_LOOK,hairM,T);addBrows(head,window.NORAH_BROWS!==undefined?window.NORAH_BROWS:NORAH_LOOK.brows);
   {const cap=add(USs,hairM,0,.34,-.08,.39,.37,.36,head);cap.userData.noOutline=true;}
   // braids with white beads, pulled back from the face
   const beadW=T(0xf4f4f4),beadC=new THREE.MeshToonMaterial({color:0xdfe9f2,transparent:true,opacity:.85});
@@ -763,7 +771,7 @@ function buildDad(hatStyle){const BEARD=window.DAD_BEARD||'mesh';const d=MODELS_
   const legs=[G.legL,G.legR],arms=[G.armL,G.armR],head=G.head;
   // face: same sparkle eyes and big grin as Norah, mapped onto Dad's bigger head
   const face=new THREE.Group();face.position.set(0,-.09,-.075);face.scale.setScalar(1.15);head.add(face);
-  addEyes(face,'sparkle');addFace(face,{nose:'orig',mouth:'grin',front:'orig'},hairM,T);
+  addEyes(face,'sparkle');addBrows(face,'soft');addFace(face,{nose:'orig',mouth:'grin',front:'orig'},hairM,T);
   // goatee: a mustache over the grin that runs down the corners of the mouth to a chin patch, joining the beard
   {const gt=faceTex(300,200,g=>{g.fillStyle='#1b1311';g.strokeStyle='#1b1311';g.lineCap='round';g.lineJoin='round';
       g.beginPath();g.moveTo(62,78);g.quadraticCurveTo(80,40,150,46);g.quadraticCurveTo(220,40,238,78);g.quadraticCurveTo(214,62,150,66);g.quadraticCurveTo(86,62,62,78);g.closePath();g.fill();
