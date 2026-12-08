@@ -824,10 +824,14 @@ const HI_CFG={norah:{h:2.0,eye:.83,sh:.7,cape:{c:0x7b3fe4,css:'#7b3fe4'},mask:['
 let GLTF_READY=null;
 function loadGLTFLoader(){if(THREE.GLTFLoader)return Promise.resolve();if(!GLTF_READY)GLTF_READY=new Promise((res,rej)=>{const s=document.createElement('script');s.src='GLTFLoader.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});return GLTF_READY;}
 async function buildHiChar(name){const R=HI_CFG[name];await loadGLTFLoader();
-  const g=await new Promise((res,rej)=>new THREE.GLTFLoader().load('models/rig_'+name+'.json',res,undefined,rej));
+  // the model comes as base64 text plus a separate texture, so it loads on any host
+  const [j,map]=await Promise.all([fetch('models/rig_'+name+'.json').then(r=>{if(!r.ok)throw new Error('model '+r.status);return r.json();}),
+    new Promise((res,rej)=>new THREE.TextureLoader().load('models/rig_'+name+'_tex.jpg',res,undefined,()=>rej(new Error('texture'))))]);
+  const bin=atob(j.glb),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+  const g=await new Promise((res,rej)=>new THREE.GLTFLoader().parse(buf.buffer,'',res,rej));map.flipY=false;
   const model=g.scene;let mesh=null;const bones={};
   model.traverse(o=>{if(o.isSkinnedMesh)mesh=o;if(o.isBone)bones[o.name.replace(/^mixamorig:?/,'')]=o;});
-  const old=mesh.material,map=old.map;if(map){map.encoding=THREE.LinearEncoding;map.needsUpdate=true;}
+
   mesh.material=new THREE.MeshToonMaterial({map,skinning:true});mesh.frustumCulled=false;
   const root=new THREE.Group(),yaw=new THREE.Group(),body=new THREE.Group();root.add(yaw);yaw.add(body);
   model.updateMatrixWorld(true);const tv=new THREE.Vector3();let y0=9e9,y1=-9e9;
@@ -1497,7 +1501,7 @@ let chLoading=false;
 async function setChars(kind){try{localStorage.setItem('nt_chars',kind);}catch(e){}
   $('#chClassic').classList.toggle('on',kind!=='new');$('#chNew').classList.toggle('on',kind==='new');$('#chClassic').setAttribute('aria-pressed',kind!=='new');$('#chNew').setAttribute('aria-pressed',kind==='new');
   if(kind==='new'){if(!HI.N){if(chLoading)return;chLoading=true;const b=$('#chNew');b.textContent='Loading…';
-      try{const [a,d]=await Promise.all([buildHiChar('norah'),DN?buildHiChar('dad'):null]);HI.N=a;HI.DN=d;}catch(e){b.textContent='New';chLoading=false;setChars('classic');toast("Couldn't load the new characters.",2);return;}
+      try{const [a,d]=await Promise.all([buildHiChar('norah'),DN?buildHiChar('dad'):null]);HI.N=a;HI.DN=d;}catch(e){console.error('New characters failed to load',e);b.textContent='New';chLoading=false;setChars('classic');toast("Couldn't load the new characters.",2);return;}
       b.textContent='New';chLoading=false;if(!$('#chNew').classList.contains('on'))return;}
     swapChar('N',HI.N);if(DN&&HI.DN)swapChar('DN',HI.DN);}
   else{swapChar('N',CLASSIC.N);if(DN&&CLASSIC.DN)swapChar('DN',CLASSIC.DN);}}
