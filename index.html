@@ -818,49 +818,66 @@ function buildDad(hatStyle){const BEARD=window.DAD_BEARD||'mesh';const d=MODELS_
   const setWings=on=>{litOn=on;wings.forEach(w=>w.visible=on);if(!on)flames.forEach(f=>f.visible=false);},setSkates=on=>skates.forEach(k=>k.visible=on);
   const flap=(t,air)=>{if(!litOn)return;glowM.color.setHSL(.4,1,.55+.15*Math.sin(t*10));stripM.color.setHSL(.5,1,.6+.15*Math.sin(t*10+1.5));flames.forEach(f=>{f.visible=air;f.scale.set(1,.85+Math.random()*.45,1);});};
   return{root,yaw,body,legs,arms,head,hat,braids:[],shadow,setHero,flutter,setWings,flap,setSkates,dad:true};}
-// ---------- New characters: the uploaded Norah and Dad models, with simple bones so they run, jump and wave ----------
-const HI_CFG={norah:{scale:1.05,eye:.31,head:.37,legY:-.24,hip:[.11,-.14],armX:.205,armY:[-.32,.36],armZ:-.16,sh:[.24,.3],cape:{c:0x7b3fe4,css:'#7b3fe4'},mask:['#7b3fe4','#4e1ea0'],shoe:1},
-  dad:{scale:1.29,eye:.15,head:.6,legY:-.06,hip:[.13,.02],armX:.27,armY:[-.25,.52],armZ:-.2,sh:[.3,.46],cape:{c:0x355e3b,css:'#355e3b'},mask:['#355e3b','#24432a'],shoe:1.15}};
-async function buildHiChar(name){const R=HI_CFG[name];
-  const [d,tex]=await Promise.all([fetch('models/hi_'+name+'.json').then(r=>r.json()),new Promise((res,rej)=>new THREE.TextureLoader().load('models/hi_'+name+'_tex.jpg',res,undefined,rej))]);
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(d.uv,2));geo.setIndex(d.idx);geo.computeVertexNormals();
-  {const p=geo.attributes.position,n=geo.attributes.normal,M=new Map();for(let i=0;i<p.count;i++){const k=p.getX(i).toFixed(4)+','+p.getY(i).toFixed(4)+','+p.getZ(i).toFixed(4);let a=M.get(k);if(!a){a=[0,0,0,[]];M.set(k,a);}a[0]+=n.getX(i);a[1]+=n.getY(i);a[2]+=n.getZ(i);a[3].push(i);}
-   for(const a of M.values()){const l=Math.hypot(a[0],a[1],a[2])||1;for(const i of a[3])n.setXYZ(i,a[0]/l,a[1]/l,a[2]/l);}}
-  const s=(v,a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
-  const p=geo.attributes.position,n=p.count,SI=new Uint16Array(n*4),SW=new Float32Array(n*4);
-  let faceZ=-9,eyeY=R.head+R.eye,chestZ=-9,backZ=9;
-  for(let i=0;i<n;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    if(Math.abs(x)<.08&&Math.abs(y-eyeY)<.04)faceZ=Math.max(faceZ,z);
-    if(Math.abs(x)<.08&&Math.abs(y-(R.sh[1]-.18))<.05)chestZ=Math.max(chestZ,z);
-    if(Math.abs(x)<.12&&Math.abs(y-(R.sh[1]-.02))<.06)backZ=Math.min(backZ,z);
-    const wh=s(y,R.head-.05,R.head+.02),wl=1-s(y,R.legY-.06,R.legY+.06),sl=s(x,-.03,.03);
-    const wa=s(Math.abs(x),R.armX-.03,R.armX+.04)*s(y,R.armY[0]-.04,R.armY[0]+.02)*(1-s(y,R.armY[1]-.02,R.armY[1]+.04))*s(z,R.armZ-.03,R.armZ+.03)*(1-wh);
-    const W=[0,wl*sl,wl*(1-sl),x>=0?wa:0,x<0?wa:0,wh];let t=W[1]+W[2]+W[3]+W[4]+W[5];if(t>1){for(let k=1;k<6;k++)W[k]/=t;t=1;}W[0]=1-t;
-    const o=W.map((w,k)=>[w,k]).sort((a,b)=>b[0]-a[0]).slice(0,4);for(let k=0;k<4;k++){SI[i*4+k]=o[k][1];SW[i*4+k]=o[k][0];}}
-  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(SI,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(SW,4));
-  const B=[new THREE.Bone()],mkb=(x,y)=>{const b=new THREE.Bone();b.position.set(x,y,0);B[0].add(b);B.push(b);return b;};
-  const legL=mkb(R.hip[0],R.hip[1]),legR=mkb(-R.hip[0],R.hip[1]),armL=mkb(R.sh[0],R.sh[1]),armR=mkb(-R.sh[0],R.sh[1]),head=mkb(0,R.head-.02);
-  const mesh=new THREE.SkinnedMesh(geo,new THREE.MeshToonMaterial({map:tex,skinning:true,gradientMap:null}));mesh.add(B[0]);mesh.bind(new THREE.Skeleton(B));mesh.frustumCulled=false;
+// ---------- New characters: the rigged Norah and Dad models (Meshy), with their own running animation ----------
+const HI_CFG={norah:{h:2.0,eye:.83,sh:.7,cape:{c:0x7b3fe4,css:'#7b3fe4'},mask:['#7b3fe4','#4e1ea0'],shoe:1},
+  dad:{h:2.6,eye:.865,sh:.76,cape:{c:0x355e3b,css:'#355e3b'},mask:['#355e3b','#24432a'],shoe:1.15}};
+let GLTF_READY=null;
+function loadGLTFLoader(){if(THREE.GLTFLoader)return Promise.resolve();if(!GLTF_READY)GLTF_READY=new Promise((res,rej)=>{const s=document.createElement('script');s.src='GLTFLoader.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});return GLTF_READY;}
+async function buildHiChar(name){const R=HI_CFG[name];await loadGLTFLoader();
+  const g=await new Promise((res,rej)=>new THREE.GLTFLoader().load('models/rig_'+name+'.json',res,undefined,rej));
+  const model=g.scene;let mesh=null;const bones={};
+  model.traverse(o=>{if(o.isSkinnedMesh)mesh=o;if(o.isBone)bones[o.name.replace(/^mixamorig:?/,'')]=o;});
+  const old=mesh.material,map=old.map;if(map){map.encoding=THREE.LinearEncoding;map.needsUpdate=true;}
+  mesh.material=new THREE.MeshToonMaterial({map,skinning:true});mesh.frustumCulled=false;
   const root=new THREE.Group(),yaw=new THREE.Group(),body=new THREE.Group();root.add(yaw);yaw.add(body);
-  const holder=new THREE.Group();holder.scale.setScalar(R.scale);holder.position.y=.95*R.scale;holder.add(mesh);body.add(holder);
+  model.updateMatrixWorld(true);const tv=new THREE.Vector3();let y0=9e9,y1=-9e9;
+  {const pa=mesh.geometry.attributes.position;for(let i=0;i<pa.count;i+=7){mesh.boneTransform(i,tv.fromBufferAttribute(pa,i));tv.applyMatrix4(mesh.matrixWorld);y0=Math.min(y0,tv.y);y1=Math.max(y1,tv.y);}}
+  const sc=R.h/(y1-y0);const holder=new THREE.Group();holder.scale.setScalar(sc);holder.position.y=-y0*sc;holder.add(model);body.add(holder);
+  root.updateMatrixWorld(true);
+  // measure the bind pose in body space (game units)
+  const pos=mesh.geometry.attributes.position,v=new THREE.Vector3(),H=R.h;let faceZ=-9,faceW=.05,backZ=9,chestZ=-9;
+  mesh.updateMatrixWorld(true);const toBody=new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const P=[];for(let i=0;i<pos.count;i+=1){mesh.boneTransform(i,v.fromBufferAttribute(pos,i));v.applyMatrix4(toBody);P.push(v.x,v.y,v.z);}
+  const ey=R.eye*H,shY=R.sh*H;
+  for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];
+    if(Math.abs(x)<.06&&Math.abs(y-ey)<.05)faceZ=Math.max(faceZ,z);
+    if(Math.abs(x)<.1&&Math.abs(y-(shY-.2))<.06)chestZ=Math.max(chestZ,z);
+    if(Math.abs(x)<.14&&Math.abs(y-shY)<.08)backZ=Math.min(backZ,z);}
+  for(let i=0;i<P.length;i+=3)if(Math.abs(P[i+1]-ey)<.03&&P[i+2]>faceZ-.12)faceW=Math.max(faceW,Math.abs(P[i]));
+  const attachTo=(bone,obj)=>{body.add(obj);obj.updateMatrixWorld(true);bone.attach(obj);};
+  // proxies the game poses (same as the classic characters), turned into bone rotations below
+  const mk=()=>new THREE.Object3D(),legs=[mk(),mk()],arms=[mk(),mk()],head=mk();
+  const LB=[bones.LeftUpLeg,bones.RightUpLeg],AB=[bones.RightArm,bones.LeftArm],HB=bones.Head;
+  const mixer=new THREE.AnimationMixer(model),runA=mixer.clipAction(g.animations.find(a=>/run/i.test(a.name))||g.animations[0]);runA.play();
+  const REST=[];model.traverse(o=>{if(o.isBone)REST.push([o,o.quaternion.clone(),o.position.clone()]);});const restPose=()=>REST.forEach(([b,q,p])=>{b.quaternion.copy(q);b.position.copy(p);});
+  const bq=new THREE.Quaternion(),pq=new THREE.Quaternion(),rq=new THREE.Quaternion(),e=new THREE.Euler();
+  const turn=(bone,px,dz=0)=>{if(!bone)return;bone.parent.getWorldQuaternion(pq);body.getWorldQuaternion(bq);pq.premultiply(bq.invert());
+    rq.setFromEuler(e.set(px.rotation.x,0,px.rotation.z+dz));const inv=pq.clone().invert();bone.quaternion.premultiply(inv.multiply(rq).multiply(pq));};
+  let clipOn=true;
+  const post=(dt,Pl,pass)=>{const useClip=S.mode==='play'&&!pass&&S.hero<=0&&S.scoot<=0&&Pl.ground&&Pl.slide<=0;
+    if(useClip){if(!clipOn){clipOn=true;}mixer.timeScale=.85+S.speed*.04;mixer.update(dt);}
+    else{clipOn=false;restPose();root.updateMatrixWorld(true);LB.forEach((b,i)=>turn(b,legs[i]));AB.forEach((b,i)=>turn(b,arms[i],i?-.6:.6));}
+    if(HB&&head.rotation.z){root.updateMatrixWorld(true);turn(HB,head);}};
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(.6,24),new THREE.MeshBasicMaterial({color:0x0b2a33,transparent:true,opacity:.22,depthWrite:false}));shadow.rotation.x=-Math.PI/2;
   // hero gear: cape, mask and gold stars over the regular outfit
-  const hero=new THREE.Group();hero.visible=false;holder.add(hero);
-  const flutter=buildCape('scallop',hero,{c:R.cape.c,css:R.cape.css,y:R.sh[1]+.06,z:backZ-.05,s:(R.sh[0]*2)/.5/1.0});
-  addHeroStars(hero,R.sh[1]-.18,chestZ+.01,backZ-.02,.85);
-  let faceW=.1;for(let i=0;i<n;i++){const y=p.getY(i),z=p.getZ(i);if(Math.abs(y-eyeY)<.03&&z>faceZ-.1)faceW=Math.max(faceW,Math.abs(p.getX(i)));}
-  const fs=faceW*1.08/.468,face=new THREE.Group();face.scale.set(fs,fs,fs*.9);face.position.set(0,eyeY-(R.head-.02)-.335*fs,faceZ-.414*fs*.9+.015);head.add(face);
-  const mask=makeMask(face,R.mask[0],R.mask[1]);
-  // rocket shoes and skates on the feet (same props as the classic characters)
+  const hero=new THREE.Group();hero.visible=false;
+  const flutter=buildCape('scallop',hero,{c:R.cape.c,css:R.cape.css,y:shY+.08,z:backZ-.04,s:R.h/2.0*1.05});
+  addHeroStars(hero,shY-.2,chestZ+.012,backZ-.02,R.h/2.0);
+  attachTo(bones.Spine2||bones.Spine,hero);
+  const fs=faceW*1.1/.468,face=new THREE.Group();face.scale.set(fs,fs,fs*.85);face.position.set(0,ey-.335*fs,faceZ-.414*fs*.85+.02);
+  const mask=makeMask(face,R.mask[0],R.mask[1]);attachTo(HB,face);
+  // rocket shoes and skates under the feet
   const T=c=>mat(c,'t');const glowM=new THREE.MeshBasicMaterial({color:0x2dff8a}),stripM=new THREE.MeshBasicMaterial({color:0x7df9ff}),flameO=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.9}),flameY=new THREE.MeshBasicMaterial({color:0xffe066}),flameGeo=new THREE.ConeGeometry(1,1,10);
-  const wings=[],flames=[],skates=[];let litOn=false;const fk=R.shoe/R.scale,footD=.95+R.hip[1];
-  for(const hip of[legL,legR]){const fg=new THREE.Group();fg.scale.setScalar(fk);fg.position.y=-footD+.62*fk;hip.add(fg);
+  const wings=[],flames=[],skates=[];let litOn=false;
+  for(const fb of[bones.LeftFoot,bones.RightFoot]){if(!fb)continue;const w=new THREE.Vector3();fb.getWorldPosition(w);body.worldToLocal(w);
+    const fg=new THREE.Group();fg.position.set(w.x,.62*R.shoe,w.z);fg.scale.setScalar(R.shoe);
     {const sk=new THREE.Group();sk.visible=false;fg.add(sk);skates.push(sk);box(.2,.04,.36,T(name==='dad'?0x355e3b:0xff8fb8),0,-.62,.06,sk);for(const z of[-.06,.18])for(const x of[-.06,.06]){const wl=cyl(.045,.04,T(0xffd23f),x,-.66,z,sk);wl.rotation.z=Math.PI/2;}}
     {const lit=new THREE.Group();lit.visible=false;fg.add(lit);wings.push(lit);box(.23,.065,.36,glowM,0,-.58,.06,lit);box(.2,.03,.32,stripM,0,-.49,.06,lit);
-     const fl=new THREE.Group();fl.position.set(0,-.64,.06);fl.visible=false;fg.add(fl);flames.push(fl);const c1=add(flameGeo,flameO,0,-.17,0,.085,.34,.085,fl);c1.rotation.x=Math.PI;const c2=add(flameGeo,flameY,0,-.1,0,.045,.2,.045,fl);c2.rotation.x=Math.PI;}}
+     const fl=new THREE.Group();fl.position.set(0,-.64,.06);fl.visible=false;fg.add(fl);flames.push(fl);const c1=add(flameGeo,flameO,0,-.17,0,.085,.34,.085,fl);c1.rotation.x=Math.PI;const c2=add(flameGeo,flameY,0,-.1,0,.045,.2,.045,fl);c2.rotation.x=Math.PI;}
+    attachTo(fb,fg);}
   const setHero=on=>{hero.visible=on;mask.visible=on;},setWings=on=>{litOn=on;wings.forEach(w=>w.visible=on);if(!on)flames.forEach(f=>f.visible=false);},setSkates=on=>skates.forEach(k=>k.visible=on);
   const flap=(t,air)=>{if(!litOn)return;glowM.color.setHSL(.4,1,.55+.15*Math.sin(t*10));stripM.color.setHSL(.5,1,.6+.15*Math.sin(t*10+1.5));flames.forEach(f=>{f.visible=air;f.scale.set(1,.85+Math.random()*.45,1);});};
-  return{root,yaw,body,legs:[legL,legR],arms:[armR,armL],head,braids:[],shadow,setHero,flutter,setWings,flap,setSkates,dad:name==='dad',hi:true};}
+  return{root,yaw,body,legs,arms,head,braids:[],shadow,setHero,flutter,setWings,flap,setSkates,post,dad:name==='dad',hi:true};}
 function makeBerry(){const g=new THREE.Group();add(berryGeo,berryMat,0,0,0,1,1,1,g);add(leafGeo,0x3fae4a,0,.38,0,1,1,1,g);cyl(.03,.14,0x2e8b3a,0,.47,0,g);return g;}
 const BAGC=[0xff6b6b,0x4ecdc4,0xffd166,0x6a4c93,0x1982c4,0xff924c,0x8ac926,0xef476f];
 const chrome=new THREE.MeshPhongMaterial({color:0xd5dde3,shininess:90,specular:0xffffff});
@@ -1519,6 +1536,7 @@ function animChar(n,P,role,dt,off){const L=n.legs,A=n.arms,ld=Math.min(1,dt*12),
   n.root.rotation.z=(S.mode==='play'&&!pass?(P.x-LANES[P.lane])*.08:0);
   n.root.visible=!(S.hero>0&&S.puffT>.2&&S.puffT<.5)&&(S.hero>0||S.scoot>0||!(P.blinkT>0)||S.mode!=='play'||Math.floor(P.blinkT*12)%2===0);
   n.shadow.visible=!pass;n.shadow.position.set(px,.02,0);n.shadow.scale.setScalar(Math.max(.4,1-jumpY*.3));
+  if(n.post)n.post(dt,P,pass);
   return jumpY;}
 function update(dt){S.t+=dt;const n=N;stepSmoke(dt);stepPrecip(rainT,dt,precipDz,14,-130,12);stepPrecip(snowT,dt,precipDz,14,-130,12);precipDz=0;
   if(S.mode==='play'){
@@ -1572,7 +1590,7 @@ function update(dt){S.t+=dt;const n=N;stepSmoke(dt);stepPrecip(rainT,dt,precipDz
   const scootR=ride&&S.ride==='scooter';
   const jumpY=animChar(N,S,duo&&ride&&!scootR?'pass':'norah',dt,off);
   if(DN){if(duo)animChar(DN,D,'dad',dt,-off);else{DN.root.visible=false;DN.shadow.visible=false;}}
-  const drv=duo&&S.ride==='cart'?DN:N;if(scooter.parent!==N.yaw)N.yaw.add(scooter);if(cartV.parent!==(duo?DN:N).yaw)(duo?DN:N).yaw.add(cartV);
+  const drv=duo&&S.ride==='cart'?DN:N;if(scooter.parent!==N.yaw)N.yaw.add(scooter);if(DN&&scooterD.parent!==DN.yaw)DN.yaw.add(scooterD);if(cartV.parent!==(duo?DN:N).yaw)(duo?DN:N).yaw.add(cartV);
   scooter.visible=ride&&S.ride==='scooter';scooterD.visible=duo&&scooter.visible;cartV.visible=ride&&S.ride==='cart';cartV.userData.beacon.color.setHex(Math.floor(S.t*6)%2?0xff9f1c:0xffe08a);cartV.userData.lug.forEach(b=>b.visible=!duo);
   for(const c of DN?[N,DN]:[N]){const v=c===drv,sc=scooter.visible&&(c===N||duo);c.shadow.material.color.setHex(sc?(c===N?0x8a4dff:0x2f4fd8):v&&cartV.visible?0x3a3a3a:0x0b2a33);c.shadow.material.opacity=sc?.35:.13;}
   if(cartV.visible)drv.shadow.scale.set(1.5,2.6,1);
