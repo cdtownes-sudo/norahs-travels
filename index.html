@@ -116,6 +116,15 @@ kbd{font:600 13px Fredoka,sans-serif;background:#e6f2f2;border-radius:8px;paddin
 .stat span{font-size:13px;color:#4d6870}
 .note{font-size:13px;color:#4d6870;text-align:center}
 @media (max-width:760px),(orientation:portrait){#start,#winOv{align-items:flex-end;justify-content:center}}
+.ghostRow{display:contents}.duoHint[hidden]{display:none}
+/* portrait: a compact start card at the bottom so Norah (and Dad) stay in view above it */
+@media (orientation:portrait){#start{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  #start .card{margin-block:0;max-height:58vh;overflow:auto;padding:12px 14px 10px;border-radius:24px}
+  #start .card>p:not(.note),#start .credit{display:none}
+  #start .brand .badge{font-size:20px;padding:4px 14px}#start .brand .sub{font-size:18px}
+  #start .modes{grid-template-columns:1fr 1fr!important;gap:8px}#start .play{font-size:19px;min-height:50px}
+  #start .ghostRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}#start .ghostRow .ghost{margin:6px 0 0;min-height:42px;font-size:15px}
+  #start .modeHead{margin-top:6px}#start .note{margin:6px 0 0}}
 @media (max-height:640px){.keys{display:none}.card p{font-size:15px}}
 </style>
 <style>
@@ -168,10 +177,10 @@ kbd{font:600 13px Fredoka,sans-serif;background:#e6f2f2;border-radius:8px;paddin
       <div class="modeBox"><button class="play" id="playBtn" disabled>Loading the terminal…</button><small>Answer questions to earn <span style="white-space:nowrap">N-O-R-A-H</span></small></div>
       <div class="modeBox"><button class="play recess" id="recessBtn" disabled hidden>🛝 Recess</button><small>No questions, just grab the letters</small></div>
     </div>
-    <button class="ghost" id="tutGo">How to play</button>
-    <button class="ghost" id="introAgain">Watch the intro</button>
+    <div class="ghostRow"><button class="ghost" id="tutGo">How to play</button>
+    <button class="ghost" id="introAgain">Watch the intro</button></div>
     <p class="note" id="bestLine"></p>
-    <p class="note" style="font-size:11px;margin-top:4px">3D models via Poly Pizza: Airplane and Luggage by Poly by Google (CC BY); Suitcase and Backpack by J-Toastie; Simple Suitcase by Don Carson; Carry-on Luggage by get wilde. Furniture by Kenney (CC0).</p>
+    <p class="note credit" style="font-size:11px;margin-top:4px">3D models via Poly Pizza: Airplane and Luggage by Poly by Google (CC BY); Suitcase and Backpack by J-Toastie; Simple Suitcase by Don Carson; Carry-on Luggage by get wilde. Furniture by Kenney (CC0).</p>
   </div>
 </section>
 <style>
@@ -541,6 +550,17 @@ function addBrows(head,style){if(!style||style==='none')return;
     else{g.lineWidth=16;g.beginPath();g.moveTo(26,42);g.quadraticCurveTo(80,18,134,38);g.stroke();}});
   for(const sx of[-1,1]){const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.1}));
     m.scale.set(.17*(sx>0?1:-1),.068,1);m.position.set(sx*.155,.47,.378);m.rotation.set(-.2,sx*.32,0);m.userData.noOutline=true;m.userData.brow=1;head.add(m);}}
+// travelers get soft eyebrows in their own hair color, placed just above their eyes (not the toddler)
+const BROW_TEX={};
+function browTex(hex){if(!BROW_TEX[hex])BROW_TEX[hex]=faceTex(160,64,g=>{g.strokeStyle='#'+hex.toString(16).padStart(6,'0');g.lineCap='round';g.lineWidth=16;g.beginPath();g.moveTo(26,42);g.quadraticCurveTo(80,18,134,38);g.stroke();});return BROW_TEX[hex];}
+function addVillagerBrows(g){let eyes=null,dark=null,mouth=null,hair=null;g.traverse(o=>{if(!o.isMesh)return;const n=o.userData.nm;if(n==='eyes')eyes=o;if(n==='fix_dark')dark=o;if(n==='fix_mouth')mouth=o;if(n==='hair'&&!hair)hair=o;});
+  let minY=-1e9;if(!eyes&&dark){eyes=dark;if(mouth){mouth.geometry.computeBoundingBox();minY=mouth.geometry.boundingBox.max.y+mouth.position.y+.01;}}if(!eyes)return;// sleepy-eyed travelers: use their closed-eye lines
+  const hm=hair&&hair.material.color?hair.material.color.clone():new THREE.Color(0x26222a),h={};hm.getHSL(h);if(h.l>.55)hm.multiplyScalar(.82);// light hair still shows
+  const pos=eyes.geometry.attributes.position,head=eyes.parent;
+  for(const sx of[-1,1]){const b=new THREE.Box3();const v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).add(eyes.position);if(Math.sign(v.x)===sx&&v.y>minY)b.expandByPoint(v);}if(b.isEmpty())continue;
+    const c=b.getCenter(new THREE.Vector3()),w=b.max.x-b.min.x,hh=b.max.y-b.min.y;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:browTex(hm.getHex()),transparent:true,alphaTest:.1}));
+    m.scale.set(w*1.5*(sx>0?1:-1),w*.6,1);m.position.set(c.x,b.max.y+(eyes===dark?w*.6:Math.max(hh*.45,w*.32)),b.max.z-.004);m.rotation.set(-.15,sx*.25,0);m.userData.noOutline=true;head.add(m);}}
 function buildNorah(){const BF=window.NORAH_FRONT2D!==undefined?window.NORAH_FRONT2D:NORAH_LOOK.braidFront;const d=MODELS_RAW.vnorah;if(!d)return buildNorahOld();
   const T=c=>mat(c,'t');
   const hp=T(0xff3f8e),hv=T(0x7b3fe4),hairM=T(0x1b1311),bead=T(0xf6f6f6),pk2=T(0xe8558a);
@@ -1505,8 +1525,8 @@ function update(dt){S.t+=dt;const n=N;stepSmoke(dt);stepPrecip(rainT,dt,precipDz
   else if(!front&&duo&&p){camT.set(cX*.5,4.3+cY*.45,8.6);lookT.set(cX*.3,1.1+cY*.2,-9);}
   else if(!front){camT.set(cX*.6,3.3+cY*.45,6.2);lookT.set(cX*.35,1.1+cY*.2,-9);}
   else if(S.mode==='win'){camT.set(S.x+(p?0:-1.5),1.9,4.4);lookT.set(S.x+(p?0:-1.1),p?.9:1.45,0);}
-  else if(duo){if(p){camT.set(.6,1.65,5.4);lookT.set(.6,.95,0);}else{camT.set(-1.05,1.85,5.0);lookT.set(-.6,1.25,0);}}
-  else if(p){camT.set(0,1.45,4.1);lookT.set(0,.72,0);}else{camT.set(-1.45,1.6,3.8);lookT.set(-1.05,1.08,0);}
+  else if(duo){if(p){camT.set(.62,1.5,6.4);lookT.set(.62,-.8,0);}else{camT.set(-1.05,1.85,5.0);lookT.set(-.6,1.25,0);}}
+  else if(p){camT.set(0,1.35,4.9);lookT.set(0,-.45,0);}else{camT.set(-1.45,1.6,3.8);lookT.set(-1.05,1.08,0);}
   const k=Math.min(1,dt*(S.mode==='play'?6:2.5));camera.position.lerp(camT,k);look.lerp(lookT,k);
   if(S.shake>0){S.shake=Math.max(0,S.shake-dt);camera.position.x+=(Math.random()-.5)*S.shake*.6;camera.position.y+=(Math.random()-.5)*S.shake*.6;}
   camera.lookAt(look);
@@ -1602,6 +1622,7 @@ else{const fr=document.fonts&&document.fonts.load?Promise.race([document.fonts.l
       <kbd>Super team</kbd><span>Spell N-O-R-A-H and you both become superheroes and fly for 20s!</span>
     </div>
     <button class="play" id="tutDone">Got it!</button>
+    <p class="note" style="font-size:11px;margin-top:8px;text-align:center">3D models via Poly Pizza: Airplane and Luggage by Poly by Google (CC BY); Suitcase and Backpack by J-Toastie; Simple Suitcase by Don Carson; Carry-on Luggage by get wilde. Furniture by Kenney (CC0).</p>
   </div>
 </section>
 <script>
