@@ -171,6 +171,8 @@ kbd{font:600 13px Fredoka,sans-serif;background:#e6f2f2;border-radius:8px;paddin
     <p>Norah's flight is boarding! Race through the terminal, dodge luggage and travelers, grab strawberries, and reach the gate in time.</p>
     <div class="modeHead">Who's playing?</div>
     <div class="who" role="group" aria-label="Who's playing"><button class="whoB on" id="soloBtn" aria-pressed="true">Norah</button><button class="whoB" id="duoBtn" aria-pressed="false" hidden>Daddy Mode</button></div>
+    <div class="modeHead">Characters</div>
+    <div class="who" role="group" aria-label="Characters"><button class="whoB on" id="chClassic" aria-pressed="true">Classic</button><button class="whoB" id="chNew" aria-pressed="false">New</button></div>
     <small class="duoHint" id="duoHint" hidden>Dad uses W A S D and Norah uses the arrow keys. On a touch screen, Dad swipes on the left half and Norah on the right half.</small>
     <div class="modeHead">Pick a game mode</div>
     <div class="modes">
@@ -816,6 +818,49 @@ function buildDad(hatStyle){const BEARD=window.DAD_BEARD||'mesh';const d=MODELS_
   const setWings=on=>{litOn=on;wings.forEach(w=>w.visible=on);if(!on)flames.forEach(f=>f.visible=false);},setSkates=on=>skates.forEach(k=>k.visible=on);
   const flap=(t,air)=>{if(!litOn)return;glowM.color.setHSL(.4,1,.55+.15*Math.sin(t*10));stripM.color.setHSL(.5,1,.6+.15*Math.sin(t*10+1.5));flames.forEach(f=>{f.visible=air;f.scale.set(1,.85+Math.random()*.45,1);});};
   return{root,yaw,body,legs,arms,head,hat,braids:[],shadow,setHero,flutter,setWings,flap,setSkates,dad:true};}
+// ---------- New characters: the uploaded Norah and Dad models, with simple bones so they run, jump and wave ----------
+const HI_CFG={norah:{scale:1.05,eye:.31,head:.37,legY:-.24,hip:[.11,-.14],armX:.205,armY:[-.32,.36],armZ:-.16,sh:[.24,.3],cape:{c:0x7b3fe4,css:'#7b3fe4'},mask:['#7b3fe4','#4e1ea0'],shoe:1},
+  dad:{scale:1.29,eye:.15,head:.6,legY:-.06,hip:[.13,.02],armX:.27,armY:[-.25,.52],armZ:-.2,sh:[.3,.46],cape:{c:0x355e3b,css:'#355e3b'},mask:['#355e3b','#24432a'],shoe:1.15}};
+async function buildHiChar(name){const R=HI_CFG[name];
+  const [d,tex]=await Promise.all([fetch('models/hi_'+name+'.json').then(r=>r.json()),new Promise((res,rej)=>new THREE.TextureLoader().load('models/hi_'+name+'_tex.jpg',res,undefined,rej))]);
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(d.uv,2));geo.setIndex(d.idx);geo.computeVertexNormals();
+  {const p=geo.attributes.position,n=geo.attributes.normal,M=new Map();for(let i=0;i<p.count;i++){const k=p.getX(i).toFixed(4)+','+p.getY(i).toFixed(4)+','+p.getZ(i).toFixed(4);let a=M.get(k);if(!a){a=[0,0,0,[]];M.set(k,a);}a[0]+=n.getX(i);a[1]+=n.getY(i);a[2]+=n.getZ(i);a[3].push(i);}
+   for(const a of M.values()){const l=Math.hypot(a[0],a[1],a[2])||1;for(const i of a[3])n.setXYZ(i,a[0]/l,a[1]/l,a[2]/l);}}
+  const s=(v,a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+  const p=geo.attributes.position,n=p.count,SI=new Uint16Array(n*4),SW=new Float32Array(n*4);
+  let faceZ=-9,eyeY=R.head+R.eye,chestZ=-9,backZ=9;
+  for(let i=0;i<n;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    if(Math.abs(x)<.08&&Math.abs(y-eyeY)<.04)faceZ=Math.max(faceZ,z);
+    if(Math.abs(x)<.08&&Math.abs(y-(R.sh[1]-.18))<.05)chestZ=Math.max(chestZ,z);
+    if(Math.abs(x)<.12&&Math.abs(y-(R.sh[1]-.02))<.06)backZ=Math.min(backZ,z);
+    const wh=s(y,R.head-.05,R.head+.02),wl=1-s(y,R.legY-.06,R.legY+.06),sl=s(x,-.03,.03);
+    const wa=s(Math.abs(x),R.armX-.03,R.armX+.04)*s(y,R.armY[0]-.04,R.armY[0]+.02)*(1-s(y,R.armY[1]-.02,R.armY[1]+.04))*s(z,R.armZ-.03,R.armZ+.03)*(1-wh);
+    const W=[0,wl*sl,wl*(1-sl),x>=0?wa:0,x<0?wa:0,wh];let t=W[1]+W[2]+W[3]+W[4]+W[5];if(t>1){for(let k=1;k<6;k++)W[k]/=t;t=1;}W[0]=1-t;
+    const o=W.map((w,k)=>[w,k]).sort((a,b)=>b[0]-a[0]).slice(0,4);for(let k=0;k<4;k++){SI[i*4+k]=o[k][1];SW[i*4+k]=o[k][0];}}
+  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(SI,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(SW,4));
+  const B=[new THREE.Bone()],mkb=(x,y)=>{const b=new THREE.Bone();b.position.set(x,y,0);B[0].add(b);B.push(b);return b;};
+  const legL=mkb(R.hip[0],R.hip[1]),legR=mkb(-R.hip[0],R.hip[1]),armL=mkb(R.sh[0],R.sh[1]),armR=mkb(-R.sh[0],R.sh[1]),head=mkb(0,R.head-.02);
+  const mesh=new THREE.SkinnedMesh(geo,new THREE.MeshToonMaterial({map:tex,skinning:true,gradientMap:null}));mesh.add(B[0]);mesh.bind(new THREE.Skeleton(B));mesh.frustumCulled=false;
+  const root=new THREE.Group(),yaw=new THREE.Group(),body=new THREE.Group();root.add(yaw);yaw.add(body);
+  const holder=new THREE.Group();holder.scale.setScalar(R.scale);holder.position.y=.95*R.scale;holder.add(mesh);body.add(holder);
+  const shadow=new THREE.Mesh(new THREE.CircleGeometry(.6,24),new THREE.MeshBasicMaterial({color:0x0b2a33,transparent:true,opacity:.22,depthWrite:false}));shadow.rotation.x=-Math.PI/2;
+  // hero gear: cape, mask and gold stars over the regular outfit
+  const hero=new THREE.Group();hero.visible=false;holder.add(hero);
+  const flutter=buildCape('scallop',hero,{c:R.cape.c,css:R.cape.css,y:R.sh[1]+.06,z:backZ-.05,s:(R.sh[0]*2)/.5/1.0});
+  addHeroStars(hero,R.sh[1]-.18,chestZ+.01,backZ-.02,.85);
+  let faceW=.1;for(let i=0;i<n;i++){const y=p.getY(i),z=p.getZ(i);if(Math.abs(y-eyeY)<.03&&z>faceZ-.1)faceW=Math.max(faceW,Math.abs(p.getX(i)));}
+  const fs=faceW*1.08/.468,face=new THREE.Group();face.scale.set(fs,fs,fs*.9);face.position.set(0,eyeY-(R.head-.02)-.335*fs,faceZ-.414*fs*.9+.015);head.add(face);
+  const mask=makeMask(face,R.mask[0],R.mask[1]);
+  // rocket shoes and skates on the feet (same props as the classic characters)
+  const T=c=>mat(c,'t');const glowM=new THREE.MeshBasicMaterial({color:0x2dff8a}),stripM=new THREE.MeshBasicMaterial({color:0x7df9ff}),flameO=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.9}),flameY=new THREE.MeshBasicMaterial({color:0xffe066}),flameGeo=new THREE.ConeGeometry(1,1,10);
+  const wings=[],flames=[],skates=[];let litOn=false;const fk=R.shoe/R.scale,footD=.95+R.hip[1];
+  for(const hip of[legL,legR]){const fg=new THREE.Group();fg.scale.setScalar(fk);fg.position.y=-footD+.62*fk;hip.add(fg);
+    {const sk=new THREE.Group();sk.visible=false;fg.add(sk);skates.push(sk);box(.2,.04,.36,T(name==='dad'?0x355e3b:0xff8fb8),0,-.62,.06,sk);for(const z of[-.06,.18])for(const x of[-.06,.06]){const wl=cyl(.045,.04,T(0xffd23f),x,-.66,z,sk);wl.rotation.z=Math.PI/2;}}
+    {const lit=new THREE.Group();lit.visible=false;fg.add(lit);wings.push(lit);box(.23,.065,.36,glowM,0,-.58,.06,lit);box(.2,.03,.32,stripM,0,-.49,.06,lit);
+     const fl=new THREE.Group();fl.position.set(0,-.64,.06);fl.visible=false;fg.add(fl);flames.push(fl);const c1=add(flameGeo,flameO,0,-.17,0,.085,.34,.085,fl);c1.rotation.x=Math.PI;const c2=add(flameGeo,flameY,0,-.1,0,.045,.2,.045,fl);c2.rotation.x=Math.PI;}}
+  const setHero=on=>{hero.visible=on;mask.visible=on;},setWings=on=>{litOn=on;wings.forEach(w=>w.visible=on);if(!on)flames.forEach(f=>f.visible=false);},setSkates=on=>skates.forEach(k=>k.visible=on);
+  const flap=(t,air)=>{if(!litOn)return;glowM.color.setHSL(.4,1,.55+.15*Math.sin(t*10));stripM.color.setHSL(.5,1,.6+.15*Math.sin(t*10+1.5));flames.forEach(f=>{f.visible=air;f.scale.set(1,.85+Math.random()*.45,1);});};
+  return{root,yaw,body,legs:[legL,legR],arms:[armR,armL],head,braids:[],shadow,setHero,flutter,setWings,flap,setSkates,dad:name==='dad',hi:true};}
 function makeBerry(){const g=new THREE.Group();add(berryGeo,berryMat,0,0,0,1,1,1,g);add(leafGeo,0x3fae4a,0,.38,0,1,1,1,g);cyl(.03,.14,0x2e8b3a,0,.47,0,g);return g;}
 const BAGC=[0xff6b6b,0x4ecdc4,0xffd166,0x6a4c93,0x1982c4,0xff924c,0x8ac926,0xef476f];
 const chrome=new THREE.MeshPhongMaterial({color:0xd5dde3,shininess:90,specular:0xffffff});
@@ -962,6 +1007,7 @@ function makeGate(code){const g=new THREE.Group(),T=new THREE.MeshToonMaterial({
 /* ---------- state ---------- */
 const N=buildNorah();dress(N.root,.02);scene.add(N.root);scene.add(N.shadow);
 const DN=buildDad();if(DN){dress(DN.root,.02);scene.add(DN.root);scene.add(DN.shadow);DN.root.visible=false;DN.shadow.visible=false;}
+const CLASSIC={N:Object.assign({},N),DN:DN?Object.assign({},DN):null},HI={N:null,DN:null};
 const NB={setHero:on=>{N.setHero(on);if(DN)DN.setHero(on);},setWings:on=>{N.setWings(on);if(DN)DN.setWings(on);},setSkates:on=>{N.setSkates(on);if(DN)DN.setSkates(on);}};
 function makeScooter(c1,c2,gl,grip){const g=new THREE.Group(),pu=mat(c1,'t'),pu2=mat(c2,'t'),blk=mat(0x1b1b1b,'t'),glow=mat(gl,'b');
   box(.46,.08,1.1,pu,0,.16,0,g);box(.38,.02,.95,blk,0,.205,-.02,g);box(.56,.035,1.0,glow,0,.1,0,g);for(const s of[-1,1])box(.04,.1,1.12,pu2,.24*s,.16,0,g);
@@ -1428,6 +1474,18 @@ window.__appPause=()=>pause();window.__appBack=()=>{if(S.mode==='play'){pause();
 $('#playBtn').onclick=()=>{tone(1,.01,'sine',.001);S.gm='geo';$('#nameChip').title='Earn N-O-R-A-H by answering questions';newRun();};
 $('#recessBtn').onclick=()=>{tone(1,.01,'sine',.001);S.gm='recess';$('#nameChip').title='Grab the floating letters N-O-R-A-H';newRun();};
 function setDuo(on){S.duo=!!(on&&DN);$('#soloBtn').classList.toggle('on',!S.duo);$('#duoBtn').classList.toggle('on',S.duo);$('#soloBtn').setAttribute('aria-pressed',!S.duo);$('#duoBtn').setAttribute('aria-pressed',S.duo);$('#duoHint').hidden=!S.duo;$('#heroChip small').textContent=S.duo?'Super Norah and Dad':'Super Norah';if(S.mode==='menu')Object.assign(D,{x:DAD_MENU_X,y:0});}
+function swapChar(slot,to){const cur=slot==='N'?N:DN;if(!cur||!to||cur.root===to.root)return;scene.remove(cur.root);scene.remove(cur.shadow);const hero=S.hero>0;
+  for(const k of Object.keys(cur))delete cur[k];Object.assign(cur,to);scene.add(cur.root);scene.add(cur.shadow);cur.setHero(hero);cur.setWings(S.wing>0);cur.setSkates(S.skate>0);}
+let chLoading=false;
+async function setChars(kind){try{localStorage.setItem('nt_chars',kind);}catch(e){}
+  $('#chClassic').classList.toggle('on',kind!=='new');$('#chNew').classList.toggle('on',kind==='new');$('#chClassic').setAttribute('aria-pressed',kind!=='new');$('#chNew').setAttribute('aria-pressed',kind==='new');
+  if(kind==='new'){if(!HI.N){if(chLoading)return;chLoading=true;const b=$('#chNew');b.textContent='Loading…';
+      try{const [a,d]=await Promise.all([buildHiChar('norah'),DN?buildHiChar('dad'):null]);HI.N=a;HI.DN=d;}catch(e){b.textContent='New';chLoading=false;setChars('classic');toast("Couldn't load the new characters.",2);return;}
+      b.textContent='New';chLoading=false;if(!$('#chNew').classList.contains('on'))return;}
+    swapChar('N',HI.N);if(DN&&HI.DN)swapChar('DN',HI.DN);}
+  else{swapChar('N',CLASSIC.N);if(DN&&CLASSIC.DN)swapChar('DN',CLASSIC.DN);}}
+$('#chClassic').onclick=()=>setChars('classic');$('#chNew').onclick=()=>setChars('new');
+try{if(localStorage.getItem('nt_chars')==='new')setChars('new');}catch(e){}
 $('#soloBtn').onclick=()=>setDuo(false);$('#duoBtn').onclick=()=>setDuo(true);if(DN)$('#duoBtn').hidden=false;
 $('#resumeBtn').onclick=resume;$('#pauseBtn').onclick=pause;$('#quitBtn').onclick=toMenu;$('#againBtn').onclick=newRun;$('#menuBtn').onclick=toMenu;$('#menu2Btn').onclick=toMenu;
 $('#skipBtn').onclick=()=>{if(S.mode==='fly'){flyT=Math.max(flyT,4.5);cut.plane.position.x=flyX(flyT);}};
@@ -1436,12 +1494,12 @@ $('#muteBtn').onclick=()=>{muted=!muted;$('#muteBtn').setAttribute('aria-label',
 
 /* ---------- loop ---------- */
 const clock=new THREE.Clock();
-function animChar(n,P,role,dt,off){const L=n.legs,A=n.arms,ld=Math.min(1,dt*12),pass=role==='pass',dad=role==='dad';
+function animChar(n,P,role,dt,off){const L=n.legs,A=n.arms,ld=Math.min(1,dt*12),pass=role==='pass',dad=role==='dad',wk=n.hi?.55:1;
   const set=(o,x,z)=>{o.rotation.x+=(x-o.rotation.x)*ld;o.rotation.z+=(z-o.rotation.z)*ld;};
   let bodyX=0,bodyY=0,yawT=Math.PI,jumpY=P.y;
   if(S.mode==='play'){P.phase+=dt*(5.5+S.speed*.6);const sp=Math.sin(P.phase);
-    if(pass){yawT=0;bodyX=0;bodyY=0;set(L[0],-1.5,.1);set(L[1],-1.5,-.1);set(A[0],-.2,-.4);set(A[1],-.3,2.3+Math.sin(S.t*8)*.4);}
-    else if(S.hero>0&&(S.puffT>0||S.revealT>0)){yawT=0;bodyX=0;bodyY=S.revealT>0&&S.revealT<1.5?Math.abs(Math.sin(S.revealT*5))*.08:0;set(L[0],0,0);set(L[1],0,0);set(A[0],-.2,-.55);set(A[1],-.3,2.3+Math.sin(S.t*6)*.15);}
+    if(pass){yawT=0;bodyX=0;bodyY=0;set(L[0],-1.5,.1);set(L[1],-1.5,-.1);set(A[0],-.2,-.4*wk);set(A[1],-.3,(2.3+Math.sin(S.t*8)*.4)*wk);}
+    else if(S.hero>0&&(S.puffT>0||S.revealT>0)){yawT=0;bodyX=0;bodyY=S.revealT>0&&S.revealT<1.5?Math.abs(Math.sin(S.revealT*5))*.08:0;set(L[0],0,0);set(L[1],0,0);set(A[0],-.2,-.55*wk);set(A[1],-.3,(2.3+Math.sin(S.t*6)*.15)*wk);}
     else if(S.hero>0){bodyX=1.0;bodyY=0;set(L[0],.15,0);set(L[1],.25,0);set(A[0],-2.95,-.1);set(A[1],-.25,.15);}
     else if(S.scoot>0&&S.ride==='cart'){bodyY=dad?-.16:0;set(L[0],-1.45,0);set(L[1],-1.45,0);set(A[0],-1.05,.12);set(A[1],-1.05,-.12);bodyX=0;}
     else if(S.scoot>0){bodyY=.2;set(L[0],-.12,0);set(L[1],.18,0);set(A[0],-1.15,.05);set(A[1],-1.15,-.05);}
@@ -1449,9 +1507,9 @@ function animChar(n,P,role,dt,off){const L=n.legs,A=n.arms,ld=Math.min(1,dt*12),
     else if(P.slide>0){bodyX=-1.25;bodyY=.12;set(L[0],-.25,0);set(L[1],-.15,0);set(A[0],-2.9,-.2);set(A[1],-2.9,.2);}
     else{set(L[0],sp*.95,0);set(L[1],-sp*.95,0);set(A[0],-sp*.85,-.15);set(A[1],sp*.85,.15);bodyX=.14;bodyY=Math.abs(Math.cos(P.phase))*.07;}
     n.braids.forEach((b,i)=>b.rotation.x=(P.ground&&!pass?Math.sin(P.phase*2+i)*.12:.35));
-  }else if(S.mode==='win'){yawT=0;jumpY=S.winT>.4?Math.abs(Math.sin(S.t*6+(dad?1.2:0)))*.45:0;set(L[0],0,0);set(L[1],0,0);set(A[0],-.3,-2.0);set(A[1],-.3,2.0+Math.sin(S.t*12)*.25);n.braids.forEach((b,i)=>b.rotation.x=Math.sin(S.t*12+i)*.15);}
+  }else if(S.mode==='win'){yawT=0;jumpY=S.winT>.4?Math.abs(Math.sin(S.t*6+(dad?1.2:0)))*.45:0;set(L[0],0,0);set(L[1],0,0);set(A[0],-.3,-2.0*wk);set(A[1],-.3,(2.0+Math.sin(S.t*12)*.25)*wk);n.braids.forEach((b,i)=>b.rotation.x=Math.sin(S.t*12+i)*.15);}
   else if(S.mode==='over'){yawT=0;bodyX=-.2;set(L[0],-.3,0);set(L[1],.3,0);set(A[0],0,-.5);set(A[1],0,.5);n.head.rotation.z=Math.sin(S.t*3+(dad?1:0))*.15;}
-  else if(S.mode==='menu'){yawT=0;bodyY=Math.abs(Math.sin(S.t*2.4))*.03;set(L[0],0,0);set(L[1],0,0);set(A[0],0,-.12);set(A[1],-.3,2.0+Math.sin(S.t*8+(dad?1.5:0))*.35);n.head.rotation.z=Math.sin(S.t*1.5)*.06;n.braids.forEach((b,i)=>b.rotation.x=Math.sin(S.t*2+i)*.06);}
+  else if(S.mode==='menu'){yawT=0;bodyY=Math.abs(Math.sin(S.t*2.4))*.03;set(L[0],0,0);set(L[1],0,0);set(A[0],0,-.12);set(A[1],-.3,(2.0+Math.sin(S.t*8+(dad?1.5:0))*.35)*wk);n.head.rotation.z=Math.sin(S.t*1.5)*.06;n.braids.forEach((b,i)=>b.rotation.x=Math.sin(S.t*2+i)*.06);}
   n.flutter(S.t,S.hero>0?1.6:.4);n.flap(S.t,!P.ground);
   if(S.mode!=='over'&&S.mode!=='menu')n.head.rotation.z*=.9;
   if(S.mode!=='paused'){n.body.rotation.x+=(bodyX-n.body.rotation.x)*ld;n.body.position.y+=(bodyY-n.body.position.y)*ld;
