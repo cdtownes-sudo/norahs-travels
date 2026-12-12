@@ -116,6 +116,7 @@ kbd{font:600 13px Fredoka,sans-serif;background:#e6f2f2;border-radius:8px;paddin
 .stat span{font-size:13px;color:#4d6870}
 .note{font-size:13px;color:#4d6870;text-align:center}
 @media (max-width:760px),(orientation:portrait){#start,#winOv{align-items:flex-end;justify-content:center}}
+.padfocus{outline:4px solid #ffd23f!important;outline-offset:3px;box-shadow:0 0 0 8px rgba(255,210,63,.35)!important}
 .ghostRow{display:contents}.duoHint[hidden]{display:none}
 /* portrait: a compact start card at the bottom so Norah (and Dad) stay in view above it */
 @media (orientation:portrait){#start{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
@@ -1613,7 +1614,37 @@ function update(dt){S.t+=dt;const n=N;stepSmoke(dt);stepPrecip(rainT,dt,precipDz
   sunL.position.set(S.x-4,15,8);sunL.target.position.set(S.x,0,-6);
   if(S.mode==='play')hud();}
 let qAcc=0,qN=0,lowQ=false;function lowerQuality(){lowQ=true;renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);}});resize();}
-function loop(){const dt=Math.min(.05,clock.getDelta());if(!lowQ&&S.mode==='play'){qAcc+=dt;qN++;if(qAcc>4){if(qAcc/qN>1/27)lowerQuality();qAcc=0;qN=0;}}const fly=S.mode==='fly'||S.mode==='arrived';if(S.mode==='fly')updateFly(dt);else if(!fly)update(dt);if(fly){S.t+=S.mode==='arrived'?dt:0;stepPrecip(cut.rainC,dt,0,40,-40,22);stepPrecip(cut.snowC,dt,0,40,-40,22);}renderer.render(fly?cut.sc:scene,fly?cutCam:camera);requestAnimationFrame(loop);}
+// ---------- Game controllers (Xbox and others over Bluetooth or USB, through the browser's Gamepad API) ----------
+// Controller 1 plays Norah; in Daddy Mode controller 2 plays Dad. On menus and questions the D-pad or left stick
+// moves between buttons and A presses the highlighted one.
+const PAD={prev:{},focus:null,rep:{}};
+addEventListener('gamepadconnected',e=>toast('🎮 Controller '+(e.gamepad.index+1)+' connected'+(S.duo&&DN&&e.gamepad.index>0?' (Dad)':''),2));
+addEventListener('gamepaddisconnected',e=>toast('🎮 Controller '+(e.gamepad.index+1)+' disconnected',2));
+function padButtons(){// the buttons someone can press right now, in screen order
+  const vis=el=>!el.hidden&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
+  const box=['#tut','#quizOv','#pauseOv','#overOv','#winOv','#intro','#start'].map(q=>document.querySelector(q)).find(el=>el&&vis(el))||null;// the one on top
+  return box?[...box.querySelectorAll('button')].filter(b=>!b.disabled&&vis(b)):[];}
+function padFocus(b){if(PAD.focus)PAD.focus.classList.remove('padfocus');PAD.focus=b;if(b){b.classList.add('padfocus');b.scrollIntoView({block:'nearest'});}}
+function pollPads(dt){const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];if(!pads.length)return;
+  pads.forEach((gp,slot)=>{const prev=PAD.prev[gp.index]||{},now={},b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),ax=i=>gp.axes[i]||0;
+    now.L=b(14)||ax(0)<-.5;now.R=b(15)||ax(0)>.5;now.U=b(12)||ax(1)<-.5;now.D=b(13)||ax(1)>.5;now.A=b(0);now.B=b(1);now.X=b(2);now.Y=b(3);now.S=b(9);
+    const hit=k=>now[k]&&!prev[k];
+    // hold a direction on a menu and it repeats
+    const rp=PAD.rep[gp.index]||(PAD.rep[gp.index]={});
+    const held=k=>{if(!now[k]){rp[k]=0;return false;}if(!prev[k]){rp[k]=.4;return true;}rp[k]-=dt;if(rp[k]<=0){rp[k]=.14;return true;}return false;};
+    if(S.mode==='play'){const P=S.duo&&DN&&slot===1?D:S;
+      if(hit('L'))move(-1,P);if(hit('R'))move(1,P);
+      if(hit('A')||hit('U')||hit('Y'))jump(P);if(hit('B')||hit('D')||hit('X'))slide(P);
+      if(hit('S'))pause();}
+    else if(slot===0||S.mode==='quiz'){const list=padButtons();
+      if(list.length){if(!list.includes(PAD.focus))padFocus(null);
+        let i=list.indexOf(PAD.focus);
+        if(held('L')||held('U'))padFocus(list[i<=0?list.length-1:i-1]);
+        else if(held('R')||held('D'))padFocus(list[i<0||i>=list.length-1?0:i+1]);
+        if(hit('A')){const t=PAD.focus&&list.includes(PAD.focus)?PAD.focus:list[0];padFocus(null);t.click();}}
+      if(hit('S')&&S.mode==='paused')resume();}
+    PAD.prev[gp.index]=now;});}
+function loop(){const dt=Math.min(.05,clock.getDelta());pollPads(dt);if(!lowQ&&S.mode==='play'){qAcc+=dt;qN++;if(qAcc>4){if(qAcc/qN>1/27)lowerQuality();qAcc=0;qN=0;}}const fly=S.mode==='fly'||S.mode==='arrived';if(S.mode==='fly')updateFly(dt);else if(!fly)update(dt);if(fly){S.t+=S.mode==='arrived'?dt:0;stepPrecip(cut.rainC,dt,0,40,-40,22);stepPrecip(cut.snowC,dt,0,40,-40,22);}renderer.render(fly?cut.sc:scene,fly?cutCam:camera);requestAnimationFrame(loop);}
 loop();
 newOrders();applyTheme(1);applyWeather(wxFor(1));resize();
 {const cv=$('#introCv'),iR=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});iR.setPixelRatio(Math.min(window.devicePixelRatio||1,2));iR.setClearColor(0,0);
@@ -1691,6 +1722,13 @@ else{const fr=document.fonts&&document.fonts.load?Promise.race([document.fonts.l
     <div class="keys">
       <kbd>N O R A H</kbd><span>Get all 5 letters to become Super Norah and fly for 20s!</span>
       <img class="helpPic" src="help_hero.jpg" alt="Super Norah flying with her cape and mask" loading="lazy">
+    </div>
+    <h3>Game controller</h3>
+    <div class="keys">
+      <kbd>Connect</kbd><span>Pair an Xbox (or other) controller with your phone, tablet or computer over Bluetooth, then press any button. A message says when it's connected.</span>
+      <kbd>Play</kbd><span>Left stick or D-pad left and right to switch lanes, A or up to jump, B or down to slide, and the Menu button to pause.</span>
+      <kbd>Menus</kbd><span>Move between buttons with the D-pad or left stick, then press A.</span>
+      <kbd>Daddy Mode</kbd><span>Controller 1 plays Norah and controller 2 plays Dad.</span>
     </div>
     <h3>Daddy Mode</h3>
     <div class="keys">
