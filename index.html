@@ -1625,7 +1625,9 @@ function padButtons(){// the buttons someone can press right now, in screen orde
   const box=['#tut','#quizOv','#pauseOv','#overOv','#winOv','#intro','#start'].map(q=>document.querySelector(q)).find(el=>el&&vis(el))||null;// the one on top
   return box?[...box.querySelectorAll('button')].filter(b=>!b.disabled&&vis(b)):[];}
 function padFocus(b){if(PAD.focus)PAD.focus.classList.remove('padfocus');PAD.focus=b;if(b){b.classList.add('padfocus');b.scrollIntoView({block:'nearest'});}}
-function pollPads(dt){const pads=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];if(!pads.length)return;
+let padBlocked=false;
+function pollPads(dt){if(padBlocked||!navigator.getGamepads)return;let pads;try{pads=[...navigator.getGamepads()].filter(Boolean);}catch(e){padBlocked=true;return;}// blocked when the game runs inside another page
+  if(!pads.length)return;
   pads.forEach((gp,slot)=>{const prev=PAD.prev[gp.index]||{},now={},b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),ax=i=>gp.axes[i]||0;
     now.L=b(14)||ax(0)<-.5;now.R=b(15)||ax(0)>.5;now.U=b(12)||ax(1)<-.5;now.D=b(13)||ax(1)>.5;now.A=b(0);now.B=b(1);now.X=b(2);now.Y=b(3);now.S=b(9);
     const hit=k=>now[k]&&!prev[k];
@@ -1729,6 +1731,7 @@ else{const fr=document.fonts&&document.fonts.load?Promise.race([document.fonts.l
       <kbd>Play</kbd><span>Left stick or D-pad left and right to switch lanes, A or up to jump, B or down to slide, and the Menu button to pause.</span>
       <kbd>Menus</kbd><span>Move between buttons with the D-pad or left stick, then press A.</span>
       <kbd>Daddy Mode</kbd><span>Controller 1 plays Norah and controller 2 plays Dad.</span>
+      <kbd>Tip</kbd><span>Controllers work when the game is open on its own, from the home screen icon or its web link. Some apps that show the game inside their own page block controllers.</span>
     </div>
     <h3>Daddy Mode</h3>
     <div class="keys">
